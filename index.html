@@ -221,7 +221,7 @@ function addFreq(ds,r){
   t.setDate(Math.min(day,last));return ymd(t);
 }
 function migrate(){
-  S.goals=S.goals||[];S.debts=S.debts||[];S.clients=S.clients||[];S.assets=S.assets||[];
+  S.goals=S.goals||[];S.debts=S.debts||[];S.clients=S.clients||[];S.assets=S.assets||[];S.sim=S.sim||{inc:10000000};
   S.rec.forEach(r=>{if(!r.freq){r.freq='month';const t=new Date(),k=ymd(t).slice(0,7),last=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();let ds=ymd(new Date(t.getFullYear(),t.getMonth(),Math.min(r.day||1,last)));if(r.last===k)ds=addFreq(ds,r);r.next=ds;r.lead=0}});
 }
 const fdate=ds=>{const d=pd(ds);return d.getDate()+' '+MS[d.getMonth()]};
@@ -604,7 +604,8 @@ function viewPlan(){
   const rev=`<div class="card"><h3>Revisión de mis finanzas</h3><div style="display:flex;gap:8px;margin-bottom:10px">${mt('Deudas / ingreso',P.debtT,dr>=.4?'--r':dr>=.25?'--o':'--g')}${mt('Ahorro / ingreso',P.savT,sr>=.1?'--g':'--o')}${mt('Gastos / ingreso',P.fixedT+P.catT,er>=.7?'--r':er>=.5?'--o':'--g')}</div>
   ${tips.map(t=>`<div style="display:flex;gap:8px;margin:8px 0;font-size:14px"><span>💡</span><span>${t}</span></div>`).join('')||'<div class="empty" style="padding:8px">Todo se ve en orden. ¡Sigue así!</div>'}
   <small style="color:var(--mut)">Consejos automáticos con tus datos. No reemplazan a un asesor financiero.</small></div>`;
-  return need+incCard+sem+real+rev;
+  const simCard=`<div class="card"><div class="vrow"><span style="font-size:26px">🧪</span><div class="vleg">Simular un mes<br><small style="color:var(--mut)">Mueve el ingreso y mira cómo se reparte</small></div><button class="btn p" data-act="sim" style="min-height:44px">Abrir</button></div></div>`;
+  return need+simCard+incCard+sem+real+rev;
 }
 function cliForm(id){
   const c=id?S.clients.find(x=>x.id===id):{name:'',kind:'fix',amt:0,day:''};form={id,kind:c.kind};
@@ -649,6 +650,54 @@ function assetForm(id){
   <small style="color:var(--mut)">Piensa en lo que te darían usado, no en lo que costó.</small>
   <div class="bar" style="margin-top:14px"><button class="btn p" data-act="assetok">Guardar</button>${id?'<button class="btn d" data-act="assetdel">Quitar</button>':''}<button class="btn" data-act="close">Cancelar</button></div>`);
   const av=$('#av');av.addEventListener('input',()=>fmtInput(av));
+}
+/* ---------- simulador de mes ---------- */
+function simVals(){
+  const P=planCalc(),m=S.sim||{},num=v=>typeof v==='number'&&v>=0?v:null;
+  const B=num(m.B)!==null?m.B:Math.round(P.fixedT+P.catT),D=num(m.D)!==null?m.D:Math.round(P.debtT);
+  const V=num(m.V)!==null?m.V:3762570,C=num(m.C)!==null?m.C:1500000;
+  const owe=S.debts.filter(d=>d.dir==='owe'&&!d.arch&&dLeft(d)>0);
+  const tg=owe.find(d=>/\bnu\b/i.test(d.name))||owe.slice().sort((a,b)=>dLeft(b)-dLeft(a))[0]||null;
+  return{P,B,D,V,C,tg,T:tg?dLeft(tg):0};
+}
+function simRender(){
+  const I=+$('#simI').value,x=simVals();S.sim.inc=I;
+  let left=I;const parts=[];
+  const take=(n,w,c)=>{const a=Math.max(0,Math.min(left,w));left-=a;parts.push([n,a,w,c])};
+  take('Gastos básicos',x.B,'#e05555');
+  if(x.D>0)take('Cuotas de deudas',x.D,'#c9803a');
+  take('Poner la mora al día',x.V,'#f0a030');
+  take('Colchón en la cajita',x.C,'#3b82d6');
+  const cap=Math.max(0,x.T-x.V),ab=Math.min(left,cap);left-=ab;
+  if(x.tg)parts.push(['Abono a capital · '+x.tg.name,ab,ab,'#8e5bd0']);
+  if(left>0)parts.push(['Libre',left,left,'#7b8aa0']);
+  $('#simNum').textContent=fmt(I);
+  const vi=parts.findIndex(p=>p[0]==='Poner la mora al día'),v=parts[vi];
+  const bar=parts.filter(p=>p[1]>0).map(p=>`<div style="width:${p[1]/I*100}%;background:${p[3]}"></div>`).join('');
+  const rows=parts.map(p=>`<div style="display:flex;align-items:center;gap:10px;min-height:40px;border-bottom:1px solid var(--line)"><i style="width:10px;height:10px;border-radius:50%;background:${p[3]};flex:none"></i><span style="flex:1;min-width:0;font-size:14px">${esc(p[0])}${p[1]<p[2]?`<small style="color:var(--mut)"> · faltan ${fmt(p[2]-p[1])}</small>`:''}</span><b style="font-size:14px">${fmt(p[1])}</b></div>`).join('');
+  const ok=v[1]>=x.V,st=ok?`<div style="border-radius:10px;padding:10px 12px;margin-top:12px;background:color-mix(in srgb,var(--g) 15%,var(--card));color:var(--g)">Mora al día: queda saldada este mes.</div>`:`<div style="border-radius:10px;padding:10px 12px;margin-top:12px;background:color-mix(in srgb,#f0a030 20%,var(--card));color:#8a5a00">Faltan ${fmt(x.V-v[1])} para salir de la mora.</div>`;
+  const sp=I-x.B-x.D;let mo='';
+  if(sp<=0)mo='Con este ingreso no alcanza a cubrir básicos y cuotas.';
+  else{mo=`Lo vencido, a este ritmo: unos ${Math.ceil(x.V/sp)} mes(es).`;const t2=I-x.B;if(x.tg&&t2>0&&Math.ceil(x.T/t2)<=60)mo+=` ${esc(x.tg.name)} completo: unos ${Math.ceil(x.T/t2)} mes(es).`}
+  $('#simOut').innerHTML=`<div class="stk" style="height:14px;margin:10px 0">${bar}</div>${rows}${st}<p style="color:var(--mut);font-size:13px;margin:10px 0 0">${mo}</p>`;
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+}
+function simSheet(){
+  const x=simVals(),lo=Math.max(0,Math.round(x.P.expT/100000)*100000)||1000000,v=Math.min(15000000,Math.max(lo,(S.sim&&S.sim.inc)||10000000)),f=n=>n?n.toLocaleString('es-CO'):'';
+  const fld=(id,l,val,def)=>`<label>${l}</label><input id="${id}" inputmode="numeric" value="${val==null?'':f(val)}" placeholder="${f(def)}">`;
+  sheet(`<h2>🧪 Simulador de mes</h2><small style="color:var(--mut)">Si este mes entran</small>
+  <div id="simNum" style="font-size:30px;font-weight:700"></div>
+  <input type="range" id="simI" min="${lo}" max="15000000" step="100000" value="${v}" aria-label="Ingreso del mes" style="padding:0">
+  <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--mut)"><span>${fmt(lo)} hoy</span><span>$15.000.000</span></div>
+  <div id="simOut"></div>
+  <details style="margin-top:12px"><summary style="min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600">Ajustar supuestos</summary>
+  <small style="color:var(--mut)">Vacío = usa lo que dice tu Plan. Solo cambia la simulación.</small>
+  ${fld('simB','Gastos básicos al mes',(S.sim||{}).B,x.B)}${fld('simD','Cuotas de deudas al mes',(S.sim||{}).D,x.D)}${fld('simV','Lo vencido para ponerte al día',(S.sim||{}).V,x.V)}${fld('simC','Colchón que quieres armar',(S.sim||{}).C,x.C)}</details>
+  <p style="color:var(--mut);font-size:12px">Es una estimación: no cuenta intereses ni imprevistos.</p>
+  <div class="bar"><button class="btn" data-act="close" style="flex:1">Cerrar</button></div>`);
+  $('#simI').addEventListener('input',simRender);
+  [['simB','B'],['simD','D'],['simV','V'],['simC','C']].forEach(([id,k])=>{const el=$('#'+id);el.addEventListener('input',()=>{fmtInput(el);const n=parseAmt(el.value);S.sim[k]=el.value.trim()===''?null:n;simRender()})});
+  simRender();
 }
 function recRows(){
   return S.rec.map(r=>`<div class="row"><div class="ic">${cat(r.cat).icon}</div><div class="m"><div>${esc(r.name)}</div><small>${FREQ[r.freq]} · próxima ${fdate(r.next)}${r.total?' · cuota '+((r.paid||0)+1)+'/'+r.total:''}</small></div><div class="a ${r.type==='inc'?'g':r.type==='exp'?'r':'bl'}">${fmt(r.amt)}</div><button class="more" data-act="editrec:${r.id}" aria-label="Editar">⋯</button></div>`).join('')||'<div class="empty" style="padding:10px">Aún no tienes fijos.</div>';
@@ -803,7 +852,7 @@ const A={
   newcli:()=>cliForm(null),editcli:id=>cliForm(id),
   cliok:()=>{const n=$('#cn').value.trim();if(!n){$('#cn').focus();toast('Escribe el nombre');return}const o={name:n,kind:form.kind||'fix',amt:parseAmt($('#ca').value),day:Math.min(31,parseInt($('#cd').value)||0)||''};
     if(form.id)Object.assign(S.clients.find(x=>x.id===form.id),o);else S.clients.push({id:uid(),...o});closeSheet();save();render()},
-  newasset:()=>assetForm(null),editasset:id=>assetForm(id),
+  sim:simSheet,newasset:()=>assetForm(null),editasset:id=>assetForm(id),
   assetok:()=>{const n=$('#an').value.trim();if(!n){$('#an').focus();toast('Escribe el nombre');return}const o={name:n,icon:form.icon||'📦',val:parseAmt($('#av').value)};
     if(form.id)Object.assign(S.assets.find(x=>x.id===form.id),o);else S.assets.push({id:uid(),...o});closeSheet();save();render()},
   assetdel:()=>{const a=S.assets.find(x=>x.id===form.id);a.arch=true;closeSheet();save();render();toast('Bien quitado',()=>{delete a.arch})},
