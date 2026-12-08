@@ -108,7 +108,7 @@ setStatus('local');
   catch(e){console.warn('Nube no disponible',e);return}
   const app=FA.initializeApp(CFG),auth=AU.getAuth(app);
   const db=FS.initializeFirestore(app,{localCache:FS.persistentLocalCache({tabManager:FS.persistentMultipleTabManager()})});
-  const KEYS={tx:'tx',cats:'cat',ents:'ent',rec:'rec',goals:'goal'},BYK={tx:'tx',cat:'cats',ent:'ents',rec:'rec',goal:'goals'};
+  const KEYS={tx:'tx',cats:'cat',ents:'ent',rec:'rec',goals:'goal',debts:'debt'},BYK={tx:'tx',cat:'cats',ent:'ents',rec:'rec',goal:'goals',debt:'debts'};
   const ss=o=>JSON.stringify(o,Object.keys(o).sort());
   let col=null,unsub=null,last=new Map(),firstDone=false,online=navigator.onLine,lastMeta=null;
   function flat(){const m=new Map();for(const[key,k]of Object.entries(KEYS))S[key].forEach((o,i)=>{const d=JSON.parse(JSON.stringify(o));d.k=k;if(k!=='tx')d._o=i;m.set(k+'_'+o.id,d)});return m}
@@ -133,9 +133,9 @@ setStatus('local');
       if(server.size===0){adopt=flat()}
       else if(!S.isDefault){adopt=new Map(server);for(const[id,d]of flat())if(!adopt.has(id))adopt.set(id,d)}
     }
-    const bk={tx:[],cats:[],ents:[],rec:[],goals:[]};
+    const bk={tx:[],cats:[],ents:[],rec:[],goals:[],debts:[]};
     for(const d of adopt.values()){const{k,...o}=d;if(BYK[k])bk[BYK[k]].push(o)}
-    for(const key of['cats','ents','rec','goals'])bk[key].sort((a,b)=>(a._o??0)-(b._o??0));
+    for(const key of['cats','ents','rec','goals','debts'])bk[key].sort((a,b)=>(a._o??0)-(b._o??0));
     for(const key of Object.keys(bk))bk[key].forEach(o=>{delete o._o});
     if(bk.cats.length)Object.assign(S,bk);
     S.isDefault=false;
@@ -172,7 +172,7 @@ setStatus('local');
 </script>
 <script>
 'use strict';
-const VERSION='v3';
+const VERSION='v4';
 const KEY='finanzas-juanjo-v1';
 const $=(s,e=document)=>e.querySelector(s);
 const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36);
@@ -194,7 +194,7 @@ function defaults(){
     cats:[c('exp','🏠','Casa'),c('exp','🛒','Comida'),c('exp','🍽️','Salir a comer'),c('exp','🚌','Transporte'),c('exp','🏋️','Gimnasio'),c('exp','🔁','Membresías'),c('exp','💊','Salud'),c('exp','👕','Ropa'),c('exp','📦','Otros gastos'),
           c('inc','💼','Salario'),c('inc','✨','Otros ingresos'),
           c('sav','🐷','Ahorro'),c('sav','📈','Inversión')],
-    ents:[{id:uid(),name:'Caja'},{id:uid(),name:'Banco'}],tx:[],rec:[],goals:[]};
+    ents:[{id:uid(),name:'Caja'},{id:uid(),name:'Banco'}],tx:[],rec:[],goals:[],debts:[]};
 }
 let S;
 function load(){try{const j=JSON.parse(localStorage.getItem(KEY));S=j&&j.cats?j:defaults()}catch(e){S=defaults()}migrate()}
@@ -208,7 +208,7 @@ function addFreq(ds,r){
   t.setDate(Math.min(day,last));return ymd(t);
 }
 function migrate(){
-  S.goals=S.goals||[];
+  S.goals=S.goals||[];S.debts=S.debts||[];
   S.rec.forEach(r=>{if(!r.freq){r.freq='month';const t=new Date(),k=ymd(t).slice(0,7),last=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();let ds=ymd(new Date(t.getFullYear(),t.getMonth(),Math.min(r.day||1,last)));if(r.last===k)ds=addFreq(ds,r);r.next=ds;r.lead=0}});
 }
 const fdate=ds=>{const d=pd(ds);return d.getDate()+' '+MS[d.getMonth()]};
@@ -273,9 +273,9 @@ function fmtInput(el){const n=parseAmt(el.value);el.value=n?n.toLocaleString('es
 
 /* ---------- render ---------- */
 function render(){
-  $('#nav').innerHTML=[['mov','🧾','Movimientos'],['res','📊','Resumen'],['sav','🏦','Ahorros'],['cfg','⚙️','Ajustes']].map(([k,i,n])=>`<button class="${ui.tab===k?'on':''}" data-act="tab:${k}"><b>${i}${k==='mov'&&pending().length?`<span style="background:var(--r);color:#fff;border-radius:10px;padding:0 6px;font-size:11px;vertical-align:top">${pending().length}</span>`:''}</b>${n}</button>`).join('');
+  $('#nav').innerHTML=[['mov','🧾','Movimientos'],['res','📊','Resumen'],['sav','🏦','Ahorros'],['debt','💳','Deudas'],['cfg','⚙️','Ajustes']].map(([k,i,n])=>`<button class="${ui.tab===k?'on':''}" data-act="tab:${k}"><b>${i}${k==='mov'&&pending().length?`<span style="background:var(--r);color:#fff;border-radius:10px;padding:0 6px;font-size:11px;vertical-align:top">${pending().length}</span>`:''}</b>${n}</button>`).join('');
   document.querySelectorAll('.fab').forEach(f=>f.style.display=ui.tab==='cfg'?'none':'flex');
-  const m={mov:viewMov,res:viewRes,sav:viewSav,cfg:viewCfg}[ui.tab];
+  const m={mov:viewMov,res:viewRes,sav:viewSav,debt:viewDebt,cfg:viewCfg}[ui.tab];
   $('#app').innerHTML=m();
   if(ui.tab==='mov')renderList();
 }
@@ -363,6 +363,45 @@ function goalForm(id){
   <label>Cuánto quieres juntar</label><input id="gt" inputmode="numeric" value="${g.target?g.target.toLocaleString('es-CO'):''}" placeholder="0">
   <div class="bar" style="margin-top:14px"><button class="btn p" data-act="goalok">Guardar</button>${id?'<button class="btn d" data-act="goaldel">Quitar</button>':''}<button class="btn" data-act="close">Cancelar</button></div>`);
   const gt=$('#gt');gt.addEventListener('input',()=>fmtInput(gt));
+}
+
+/* ---------- deudas ---------- */
+const dPaid=d=>(d.pays||[]).reduce((s,p)=>s+p.amt,0);
+function dueTxt(d){if(!d.due)return'';const days=Math.round((pd(d.due)-pd(today()))/864e5);return days<0?`⚠️ vencida hace ${-days} d`:days===0?'⏰ vence hoy':days<=7?`⏰ vence en ${days} d`:'📅 '+fdate(d.due)}
+function debtCard(d){
+  const paid=dPaid(d),left=Math.max(0,d.total-paid),p=Math.max(0,Math.min(100,paid/d.total*100)),done=left===0,col=d.dir==='owe'?'r':'g';
+  return `<div class="card"><div class="leg" style="border:0;padding:0"><span>${d.icon} ${esc(d.name)}${d.who?`<br><small style="color:var(--mut)">${d.dir==='owe'?'Le debo a':'Me debe'} ${esc(d.who)}</small>`:''}</span><b class="${col==='r'?'':'gr'}" style="color:var(--${col})">${fmt(left)}</b><button class="more" data-act="editdebt:${d.id}" aria-label="Editar deuda" style="min-width:44px;min-height:44px;border:0;background:none;color:var(--mut);font-size:22px;cursor:pointer">⋯</button></div>
+  <div class="pb ${done?'done':'bl'}"><i style="width:${p}%"></i></div>
+  <div class="bar" style="justify-content:space-between;margin:4px 0 0"><small style="color:var(--mut)">${done?'🎉 ¡Saldada!':Math.round(p)+'% · '+(d.dir==='owe'?'pagado ':'cobrado ')+fmt(paid)+' de '+fmt(d.total)}${!done&&d.due?'<br>'+dueTxt(d):''}</small>${done?'':`<button class="btn" data-act="debtpay:${d.id}">${d.dir==='owe'?'+ Abonar':'+ Cobrar'}</button>`}</div></div>`;
+}
+function viewDebt(){
+  const act=S.debts.filter(d=>!d.arch),owe=act.filter(d=>d.dir==='owe'),owed=act.filter(d=>d.dir==='owed');
+  const L=d=>Math.max(0,d.total-dPaid(d)),to=owe.reduce((s,d)=>s+L(d),0),tw=owed.reduce((s,d)=>s+L(d),0);
+  const sec=(t,a)=>a.length?`<h3>${t}</h3>`+a.map(debtCard).join(''):'';
+  return `<div class="bal" style="background:var(--r)"><small>Lo que debes</small><b>${fmt(to)}</b>${tw?`<small>Y te deben ${fmt(tw)}</small>`:''}</div>
+  ${sec('💳 Lo que debo',owe)}${sec('🤝 Lo que me deben',owed)}
+  ${act.length?'':'<div class="empty">Aquí anotas tus deudas (tarjeta, préstamo, un amigo…) y vas abonando hasta saldarlas.</div>'}
+  <div class="bar" style="margin-top:10px"><button class="btn p" data-act="newdebt:owe">+ Debo plata</button><button class="btn" data-act="newdebt:owed">+ Me deben</button></div>
+  ${S.debts.some(d=>d.arch)?'<p style="color:var(--mut);font-size:14px">Las deudas archivadas se conservan en tu respaldo.</p>':''}`;
+}
+function debtForm(id,dir){
+  const d=id?S.debts.find(x=>x.id===id):{dir,icon:dir==='owe'?'💳':'🤝',name:'',who:'',total:0,due:''};form={id,dir:d.dir};
+  sheet(`<h2>${id?'Editar':'Nueva'} deuda · ${d.dir==='owe'?'yo debo':'me deben'}</h2><label>Emoji</label><input id="di" value="${esc(d.icon)}" maxlength="4" style="font-size:24px;text-align:center">
+  <label>Nombre</label><input id="dn" value="${esc(d.name)}" placeholder="Tarjeta, préstamo moto, plata de Pedro…">
+  <label>${d.dir==='owe'?'¿A quién o a qué entidad le debes? (opcional)':'¿Quién te debe? (opcional)'}</label><input id="dw" value="${esc(d.who||'')}" placeholder="Banco, Pedro…">
+  <label>Valor total de la deuda</label><input id="dt" inputmode="numeric" value="${d.total?d.total.toLocaleString('es-CO'):''}" placeholder="0">
+  <label>Fecha límite (opcional)</label><input id="dd" type="date" value="${d.due||''}">
+  <div class="bar" style="margin-top:14px"><button class="btn p" data-act="debtok">Guardar</button>${id?'<button class="btn d" data-act="debtdel">Archivar</button>':''}<button class="btn" data-act="close">Cancelar</button></div>`);
+  const dt=$('#dt');dt.addEventListener('input',()=>fmtInput(dt));
+}
+function debtPaySheet(id){
+  const d=S.debts.find(x=>x.id===id),left=d.total-dPaid(d),owe=d.dir==='owe';form={id};
+  sheet(`<h2>${owe?'Abonar a':'Cobrar de'} ${d.icon} ${esc(d.name)}</h2><p style="color:var(--mut);margin:0">Falta ${fmt(left)}</p>
+  <label>Monto</label><input id="pa" inputmode="numeric" value="${left.toLocaleString('es-CO')}">
+  <label>Fecha</label><input id="pd" type="date" value="${today()}">
+  <label style="display:flex;align-items:center;gap:10px;margin-top:12px"><input type="checkbox" id="pt" checked style="width:24px;height:24px"> Anotarlo también como ${owe?'gasto (categoría «Deudas»)':'ingreso (categoría «Cobro de deudas»)'}</label>
+  <div class="bar" style="margin-top:14px"><button class="btn p" data-act="debtpayok">Guardar</button><button class="btn" data-act="close">Cancelar</button></div>`);
+  const pa=$('#pa');pa.addEventListener('input',()=>fmtInput(pa));
 }
 function viewSav(){
   const b=entBal(),all=Object.values(b).reduce((s,x)=>s+x,0);
@@ -513,6 +552,21 @@ const A={
     toast(fin?'¡Terminaste de pagar '+r.name+'! 🎉':'Anotado: '+r.name,()=>{S.tx=S.tx.filter(x=>x.id!==t.id);if(fin)S.rec.push(r);r.next=pn;r.paid=pp});},
   recskip:id=>{const r=S.rec.find(x=>x.id===id),pn=r.next;r.next=addFreq(r.next,r);save();render();toast('Omitido',()=>{r.next=pn})},
   fijos:fijosSheet,
+  newdebt:dir=>debtForm(null,dir),editdebt:id=>debtForm(id),
+  debtok:()=>{const n=$('#dn').value.trim(),tt=parseAmt($('#dt').value);if(!n||!tt){toast('Pon nombre y valor total');return}
+    const o={icon:$('#di').value.trim()||(form.dir==='owe'?'💳':'🤝'),name:n,who:$('#dw').value.trim(),total:tt,due:$('#dd').value||''};
+    if(form.id)Object.assign(S.debts.find(x=>x.id===form.id),o);else S.debts.push({id:uid(),dir:form.dir,pays:[],...o});
+    closeSheet();save();render()},
+  debtdel:()=>confirmBox('¿Archivar esta deuda? Sale de la lista pero se conserva en tu respaldo.','debtdelok:'+form.id,'Archivar'),
+  debtdelok:id=>{const d=S.debts.find(x=>x.id===id);d.arch=true;closeSheet();save();render();toast('Deuda archivada',()=>{delete d.arch})},
+  debtpay:id=>debtPaySheet(id),
+  debtpayok:()=>{const d=S.debts.find(x=>x.id===form.id),amt=parseAmt($('#pa').value);if(!amt){$('#pa').focus();toast('Escribe el monto');return}
+    const date=$('#pd').value||today(),owe=d.dir==='owe',pay={id:uid(),date,amt};let tx=null,newCat=null;
+    if($('#pt').checked){const type=owe?'exp':'inc',nm=owe?'Deudas':'Cobro de deudas';let c=S.cats.find(x=>x.type===type&&x.name===nm);
+      if(!c){c={id:uid(),type,icon:owe?'💳':'🤝',name:nm,budget:0};S.cats.push(c);newCat=c}
+      tx={id:uid(),ts:Date.now(),type,amt,cat:c.id,note:(owe?'Abono: ':'Cobro: ')+d.name,date};S.tx.push(tx);pay.tx=tx.id}
+    d.pays=d.pays||[];d.pays.push(pay);closeSheet();save();render();
+    toast(owe?'Abono anotado ✓':'Cobro anotado ✓',()=>{d.pays=d.pays.filter(x=>x.id!==pay.id);if(tx)S.tx=S.tx.filter(x=>x.id!==tx.id);if(newCat)S.cats=S.cats.filter(x=>x.id!==newCat.id)})},
   newgoal:()=>goalForm(),editgoal:id=>goalForm(id),
   goalin:id=>txForm('sav',null,{goal:id}),
   goalok:()=>{const n=$('#gn').value.trim(),tg=parseAmt($('#gt').value);if(!n||!tg){toast('Pon nombre y monto objetivo');return}
