@@ -22,7 +22,7 @@ header h1{font-size:20px;margin:0;flex:1}
 header button{background:none;border:0;color:#fff;font-size:22px;min-width:44px;min-height:44px;cursor:pointer}
 main{flex:1;width:100%;max-width:900px;margin:0 auto;padding:12px 12px 170px}
 nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:5}
-nav button{flex:1;min-height:56px;border:0;background:none;color:var(--mut);font-size:12px;cursor:pointer}
+nav button{flex:1;min-width:0;min-height:56px;border:0;background:none;color:var(--mut);font-size:10px;cursor:pointer;padding:0;white-space:nowrap;letter-spacing:-.2px}
 nav button b{display:block;font-size:20px;font-weight:400}
 nav button.on{color:var(--g);font-weight:600}
 @media(min-width:900px){nav{position:static;order:-1;max-width:900px;width:100%;margin:0 auto;border:0;border-bottom:1px solid var(--line)}main{padding-bottom:120px}}
@@ -121,7 +121,7 @@ setStatus('local');
   catch(e){console.warn('Nube no disponible',e);return}
   const app=FA.initializeApp(CFG),auth=AU.getAuth(app);
   const db=FS.initializeFirestore(app,{localCache:FS.persistentLocalCache({tabManager:FS.persistentMultipleTabManager()})});
-  const KEYS={tx:'tx',cats:'cat',ents:'ent',rec:'rec',goals:'goal',debts:'debt',clients:'cli'},BYK={tx:'tx',cat:'cats',ent:'ents',rec:'rec',goal:'goals',debt:'debts',cli:'clients'};
+  const KEYS={tx:'tx',cats:'cat',ents:'ent',rec:'rec',goals:'goal',debts:'debt',clients:'cli',assets:'asset'},BYK={tx:'tx',cat:'cats',ent:'ents',rec:'rec',goal:'goals',debt:'debts',cli:'clients',asset:'assets'};
   const ss=o=>JSON.stringify(o,Object.keys(o).sort());
   let col=null,unsub=null,last=new Map(),firstDone=false,online=navigator.onLine,lastMeta=null;
   function flat(){const m=new Map();for(const[key,k]of Object.entries(KEYS))S[key].forEach((o,i)=>{const d=JSON.parse(JSON.stringify(o));d.k=k;if(k!=='tx')d._o=i;m.set(k+'_'+o.id,d)});return m}
@@ -146,9 +146,9 @@ setStatus('local');
       if(server.size===0){adopt=flat()}
       else if(!S.isDefault){adopt=new Map(server);for(const[id,d]of flat())if(!adopt.has(id))adopt.set(id,d)}
     }
-    const bk={tx:[],cats:[],ents:[],rec:[],goals:[],debts:[],clients:[]};
+    const bk={tx:[],cats:[],ents:[],rec:[],goals:[],debts:[],clients:[],assets:[]};
     for(const d of adopt.values()){const{k,...o}=d;if(BYK[k])bk[BYK[k]].push(o)}
-    for(const key of['cats','ents','rec','goals','debts','clients'])bk[key].sort((a,b)=>(a._o??0)-(b._o??0));
+    for(const key of['cats','ents','rec','goals','debts','clients','assets'])bk[key].sort((a,b)=>(a._o??0)-(b._o??0));
     for(const key of Object.keys(bk))bk[key].forEach(o=>{delete o._o});
     if(bk.cats.length)Object.assign(S,bk);
     S.isDefault=false;
@@ -207,7 +207,7 @@ function defaults(){
     cats:[c('exp','🏠','Casa'),c('exp','🛒','Comida'),c('exp','🍽️','Salir a comer'),c('exp','🚌','Transporte'),c('exp','🏋️','Gimnasio'),c('exp','🔁','Membresías'),c('exp','💊','Salud'),c('exp','👕','Ropa'),c('exp','📦','Otros gastos'),
           c('inc','💼','Salario'),c('inc','✨','Otros ingresos'),
           c('sav','🐷','Ahorro'),c('sav','📈','Inversión')],
-    ents:[{id:uid(),name:'Caja'},{id:uid(),name:'Banco'}],tx:[],rec:[],goals:[],debts:[],clients:[]};
+    ents:[{id:uid(),name:'Caja'},{id:uid(),name:'Banco'}],tx:[],rec:[],goals:[],debts:[],clients:[],assets:[]};
 }
 let S;
 function load(){try{const j=JSON.parse(localStorage.getItem(KEY));S=j&&j.cats?j:defaults()}catch(e){S=defaults()}migrate()}
@@ -221,7 +221,7 @@ function addFreq(ds,r){
   t.setDate(Math.min(day,last));return ymd(t);
 }
 function migrate(){
-  S.goals=S.goals||[];S.debts=S.debts||[];S.clients=S.clients||[];
+  S.goals=S.goals||[];S.debts=S.debts||[];S.clients=S.clients||[];S.assets=S.assets||[];
   S.rec.forEach(r=>{if(!r.freq){r.freq='month';const t=new Date(),k=ymd(t).slice(0,7),last=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();let ds=ymd(new Date(t.getFullYear(),t.getMonth(),Math.min(r.day||1,last)));if(r.last===k)ds=addFreq(ds,r);r.next=ds;r.lead=0}});
 }
 const fdate=ds=>{const d=pd(ds);return d.getDate()+' '+MS[d.getMonth()]};
@@ -286,9 +286,9 @@ function fmtInput(el){const n=parseAmt(el.value);el.value=n?n.toLocaleString('es
 
 /* ---------- render ---------- */
 function render(){
-  $('#nav').innerHTML=[['mov','🧾','Movimientos'],['res','📊','Resumen'],['plan','🎯','Plan'],['sav','🏦','Ahorros'],['debt','💳','Deudas'],['cfg','⚙️','Ajustes']].map(([k,i,n])=>`<button class="${ui.tab===k?'on':''}" data-act="tab:${k}"><b>${i}${k==='mov'&&pending().length?`<span style="background:var(--r);color:#fff;border-radius:10px;padding:0 6px;font-size:11px;vertical-align:top">${pending().length}</span>`:''}</b>${n}</button>`).join('');
-  document.querySelectorAll('.fab').forEach(f=>f.style.display=(ui.tab==='cfg'||ui.tab==='debt'||ui.tab==='plan')?'none':'flex');
-  const m={mov:viewMov,res:viewRes,plan:viewPlan,sav:viewSav,debt:viewDebt,cfg:viewCfg}[ui.tab];
+  $('#nav').innerHTML=[['mov','🧾','Movim.'],['res','📊','Resumen'],['plan','🎯','Plan'],['sav','🏦','Ahorros'],['debt','💳','Deudas'],['pat','🏠','Patrimonio'],['cfg','⚙️','Ajustes']].map(([k,i,n])=>`<button class="${ui.tab===k?'on':''}" data-act="tab:${k}"><b>${i}${k==='mov'&&pending().length?`<span style="background:var(--r);color:#fff;border-radius:10px;padding:0 6px;font-size:11px;vertical-align:top">${pending().length}</span>`:''}</b>${n}</button>`).join('');
+  document.querySelectorAll('.fab').forEach(f=>f.style.display=(ui.tab==='cfg'||ui.tab==='debt'||ui.tab==='plan'||ui.tab==='pat')?'none':'flex');
+  const m={mov:viewMov,res:viewRes,plan:viewPlan,sav:viewSav,debt:viewDebt,pat:viewPat,cfg:viewCfg}[ui.tab];
   $('#app').innerHTML=m();$('#app').className=ui.anim?'anim':'';ui.anim=false;
   foldify();
   if(ui.tab==='mov')renderList();
@@ -621,6 +621,35 @@ function viewSav(){
   ${S.ents.filter(e=>!e.hid||b[e.id]).map(e=>entCard(e,b[e.id]||0)).join('')||'<div class="empty">Agrega entidades en Ajustes.</div>'}
   <p style="color:var(--mut);font-size:14px">Toca ⋯ para poner la tasa y la meta mensual de cada entidad. El interés previsto es un cálculo aproximado, no lo que el banco pague.</p>`;
 }
+/* ---------- patrimonio ---------- */
+const AICONS=['🏍️','🖥️','📱','📺','🧊','🧺','🛏️','🎧','👟','📦'];
+function viewPat(){
+  const b=entBal(),sav=Object.values(b).reduce((s,x)=>s+Math.max(0,x),0);
+  const as=S.assets.filter(a=>!a.arch),goods=as.reduce((s,a)=>s+(a.val||0),0),tengo=goods+sav;
+  const act=S.debts.filter(d=>!d.arch),owe=act.filter(d=>d.dir==='owe').reduce((s,d)=>s+Math.max(0,dLeft(d)),0),owed=act.filter(d=>d.dir==='owed').reduce((s,d)=>s+Math.max(0,dLeft(d)),0);
+  const neto=tengo-owe,pc=owe>0?Math.min(100,Math.round(tengo/owe*100)):100;
+  const hero=`<div class="card"><small style="color:var(--mut)">Patrimonio neto</small><div style="font-size:30px;font-weight:700;margin:2px 0">${fmt(neto)}</div>
+  <small style="color:var(--mut)">${neto<0?'Te faltan '+fmt(-neto)+' para llegar a $0':'🎉 Tus bienes y ahorros ya superan tus deudas'}</small>
+  <div style="height:10px;background:var(--line);border-radius:6px;overflow:hidden;margin:12px 0 6px"><div style="height:100%;width:${pc}%;background:var(--b);border-radius:6px"></div></div>
+  <small style="color:var(--mut)">Lo que tienes cubre el ${pc}% de lo que debes</small></div>`;
+  const mt=(t,v,c)=>`<div style="flex:1;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px"><small style="color:var(--mut)">${t}</small><div style="font-size:19px;font-weight:700;color:var(${c})">${fmt(v)}</div></div>`;
+  const boxes=`<div style="display:flex;gap:8px;margin-bottom:12px">${mt('Tengo',tengo,'--b')}${mt('Debo',owe,'--r')}</div>`;
+  const rows=as.map(a=>`<div class="row"><div class="ic">${esc(a.icon||'📦')}</div><div class="m"><div>${esc(a.name)}</div></div><div class="a bl">${fmt(a.val||0)}</div><button class="more" data-act="editasset:${a.id}" aria-label="Editar">⋯</button></div>`).join('')||'<div class="empty" style="padding:10px">Anota lo que tienes: moto, PC, nevera… con el valor al que lo venderías hoy.</div>';
+  const sv=S.ents.filter(e=>(b[e.id]||0)>0).map(e=>`<div class="row"><div class="ic">🏦</div><div class="m"><div>${esc(e.name)}</div></div><div class="a bl">${fmt(b[e.id])}</div></div>`).join('');
+  return hero+boxes+`<div class="card"><h3>Mis bienes</h3><small style="color:var(--mut)">Pon el valor de venta, no lo que costó.</small><div style="margin-top:8px">${rows}</div><button class="btn" data-act="newasset" style="width:100%">+ Agregar bien</button></div>
+  ${sv?`<div class="card"><h3>Mis ahorros</h3><small style="color:var(--mut)">Vienen de la pestaña Ahorros.</small><div style="margin-top:8px">${sv}</div></div>`:''}
+  <div class="card"><h3>Mis deudas</h3><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>Lo que debo<br><small style="color:var(--mut)">${owed?'Y te deben '+fmt(owed)+' (no lo cuento).':'Viene de la pestaña Deudas.'}</small></span><b class="r">${fmt(owe)}</b></div><button class="btn" data-act="tab:debt" style="width:100%;margin-top:8px">Ver deudas</button></div>
+  <p style="color:var(--mut);font-size:13px">El patrimonio neto es lo que tienes menos lo que debes. Lo usado se vende por menos de lo que costó, así que usa un valor conservador.</p>`;
+}
+function assetForm(id){
+  const a=id?S.assets.find(x=>x.id===id):{icon:'📦',name:'',val:0};form={id,icon:a.icon||'📦'};
+  sheet(`<h2>${id?'Editar':'Nuevo'} bien</h2><label>Nombre</label><input id="an" value="${esc(a.name)}" placeholder="Nevera" autocomplete="off">
+  <label>Ícono</label><div class="chips">${AICONS.map(i=>`<button type="button" class="chip sav ${form.icon===i?'on':''}" data-pick="icon:${i}" style="min-width:44px;padding:0 8px;font-size:20px">${i}</button>`).join('')}</div>
+  <label>Valor al que lo venderías hoy</label><input id="av" inputmode="numeric" value="${a.val?a.val.toLocaleString('es-CO'):''}" placeholder="0">
+  <small style="color:var(--mut)">Piensa en lo que te darían usado, no en lo que costó.</small>
+  <div class="bar" style="margin-top:14px"><button class="btn p" data-act="assetok">Guardar</button>${id?'<button class="btn d" data-act="assetdel">Quitar</button>':''}<button class="btn" data-act="close">Cancelar</button></div>`);
+  const av=$('#av');av.addEventListener('input',()=>fmtInput(av));
+}
 function recRows(){
   return S.rec.map(r=>`<div class="row"><div class="ic">${cat(r.cat).icon}</div><div class="m"><div>${esc(r.name)}</div><small>${FREQ[r.freq]} · próxima ${fdate(r.next)}${r.total?' · cuota '+((r.paid||0)+1)+'/'+r.total:''}</small></div><div class="a ${r.type==='inc'?'g':r.type==='exp'?'r':'bl'}">${fmt(r.amt)}</div><button class="more" data-act="editrec:${r.id}" aria-label="Editar">⋯</button></div>`).join('')||'<div class="empty" style="padding:10px">Aún no tienes fijos.</div>';
 }
@@ -774,6 +803,10 @@ const A={
   newcli:()=>cliForm(null),editcli:id=>cliForm(id),
   cliok:()=>{const n=$('#cn').value.trim();if(!n){$('#cn').focus();toast('Escribe el nombre');return}const o={name:n,kind:form.kind||'fix',amt:parseAmt($('#ca').value),day:Math.min(31,parseInt($('#cd').value)||0)||''};
     if(form.id)Object.assign(S.clients.find(x=>x.id===form.id),o);else S.clients.push({id:uid(),...o});closeSheet();save();render()},
+  newasset:()=>assetForm(null),editasset:id=>assetForm(id),
+  assetok:()=>{const n=$('#an').value.trim();if(!n){$('#an').focus();toast('Escribe el nombre');return}const o={name:n,icon:form.icon||'📦',val:parseAmt($('#av').value)};
+    if(form.id)Object.assign(S.assets.find(x=>x.id===form.id),o);else S.assets.push({id:uid(),...o});closeSheet();save();render()},
+  assetdel:()=>{const a=S.assets.find(x=>x.id===form.id);a.arch=true;closeSheet();save();render();toast('Bien quitado',()=>{delete a.arch})},
   clidel:()=>{const c=S.clients.find(x=>x.id===form.id);c.arch=true;closeSheet();save();render();toast('Cliente quitado',()=>{delete c.arch})},
   newdebt:dir=>debtForm(null,dir),editdebt:id=>debtForm(id),
   debtok:()=>{const n=$('#dn').value.trim(),tt=parseAmt($('#dt').value);if(!n||!tt){toast('Pon nombre y valor total');return}
